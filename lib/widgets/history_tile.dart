@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:password_maker/utils/clipboard.dart';
 import 'package:password_maker/widgets/password_text.dart';
 

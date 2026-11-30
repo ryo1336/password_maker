@@ -7,10 +7,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# 同じブランチに続けて push したときは、古い実行を取り消す
+# PR に続けて push したときは、古い実行を取り消す(main への push はすべて最後まで実行する)
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

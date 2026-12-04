@@ -43,9 +43,12 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+# Gradle reports (e.g. problems report) generated under android/build
+/android/build/
 
 # Claude related
 CLAUDE.md
+.claude/
 
 # key.properties
 /android/key.properties

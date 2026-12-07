@@ -1,8 +1,9 @@
 // アプリアイコンをベクターから直接描画して PNG を書き出すスクリプト。
 // 各サイズを縮小ではなく個別に描画するので、小さいサイズでもにじまない。
 //
-// 使い方(リポジトリのルートで):
-//   swift tool/generate_app_icon.swift
+// 使い方(どこから実行してもよい):
+//   swift tool/generate_app_icon.swift                  # アイコンを全サイズ書き出す
+//   swift tool/generate_app_icon.swift --preview <dir>  # 確認用に3サイズだけ <dir> へ書き出す
 //
 // デザイン:
 //   - 背景: アプリのシードカラー(#3F51B5)を軸にしたインディゴのグラデーション
@@ -85,7 +86,8 @@ func render(size: Int) -> CGImage {
   let fieldPath = CGPath(
     roundedRect: field, cornerWidth: 140, cornerHeight: 140, transform: nil)
   ctx.saveGState()
-  ctx.setShadow(offset: CGSize(width: 0, height: 24 * s), blur: 56 * s, color: rgb(0x10164A, 0.45))
+  // 影のずらし量は反転前の座標(y 軸上向き)で効くので、下に落とすには負の値にする。
+  ctx.setShadow(offset: CGSize(width: 0, height: -24 * s), blur: 56 * s, color: rgb(0x10164A, 0.45))
   ctx.addPath(fieldPath)
   ctx.setFillColor(rgb(0xFFFFFF))
   ctx.fillPath()
@@ -106,14 +108,28 @@ func render(size: Int) -> CGImage {
   return ctx.makeImage()!
 }
 
-func write(_ image: CGImage, to path: String) {
-  let url = URL(fileURLWithPath: path)
-  let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)!
-  CGImageDestinationAddImage(dest, image, nil)
-  guard CGImageDestinationFinalize(dest) else { fatalError("failed to write \(path)") }
+func fail(_ message: String) -> Never {
+  FileHandle.standardError.write(Data("error: \(message)\n".utf8))
+  exit(1)
 }
 
-let iosDir = "ios/Runner/Assets.xcassets/AppIcon.appiconset"
+func write(_ image: CGImage, to url: URL) {
+  let dir = url.deletingLastPathComponent()
+  var isDir: ObjCBool = false
+  guard FileManager.default.fileExists(atPath: dir.path, isDirectory: &isDir), isDir.boolValue
+  else { fail("output folder not found: \(dir.path)") }
+  guard
+    let dest = CGImageDestinationCreateWithURL(
+      url as CFURL, UTType.png.identifier as CFString, 1, nil)
+  else { fail("cannot write \(url.path)") }
+  CGImageDestinationAddImage(dest, image, nil)
+  guard CGImageDestinationFinalize(dest) else { fail("cannot write \(url.path)") }
+}
+
+// 実行場所に関係なく、このスクリプトの場所からリポジトリのルートを決める。
+let repoRoot = URL(fileURLWithPath: #filePath).standardizedFileURL
+  .deletingLastPathComponent().deletingLastPathComponent()
+let iosDir = repoRoot.appendingPathComponent("ios/Runner/Assets.xcassets/AppIcon.appiconset")
 let iosIcons: [(String, Int)] = [
   ("Icon-App-20x20@1x.png", 20), ("Icon-App-20x20@2x.png", 40), ("Icon-App-20x20@3x.png", 60),
   ("Icon-App-29x29@1x.png", 29), ("Icon-App-29x29@2x.png", 58), ("Icon-App-29x29@3x.png", 87),
@@ -124,12 +140,22 @@ let iosIcons: [(String, Int)] = [
   ("Icon-App-1024x1024@1x.png", 1024),
 ]
 
-let outDir = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : nil
-if let outDir {
-  // プレビュー用: 指定フォルダに 1024 と 180 と 58 だけ書き出す。
-  for size in [1024, 180, 58] { write(render(size: size), to: "\(outDir)/icon-\(size).png") }
-} else {
-  for (name, size) in iosIcons { write(render(size: size), to: "\(iosDir)/\(name)") }
-  write(render(size: 1024), to: "assets/icon/icon.png")
+let usage = "usage: swift tool/generate_app_icon.swift [--preview <dir>]"
+let args = Array(CommandLine.arguments.dropFirst())
+switch args.count {
+case 0:
+  for (name, size) in iosIcons {
+    write(render(size: size), to: iosDir.appendingPathComponent(name))
+  }
+  write(render(size: 1024), to: repoRoot.appendingPathComponent("assets/icon/icon.png"))
   print("wrote \(iosIcons.count) iOS icons and assets/icon/icon.png")
+case 2 where args[0] == "--preview":
+  // 確認用: 指定フォルダに 1024 と 180 と 58 だけ書き出す。
+  let outDir = URL(fileURLWithPath: args[1])
+  for size in [1024, 180, 58] {
+    write(render(size: size), to: outDir.appendingPathComponent("icon-\(size).png"))
+  }
+  print("wrote previews to \(outDir.path)")
+default:
+  fail(usage)
 }
